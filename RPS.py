@@ -66,15 +66,18 @@ HISTORY_LEN = 8  # Number of frames to average gesture over
 
 # Theme Colors
 class Color:
-    BACKGROUND = (28, 28, 28)
-    TEXT = (255, 255, 255)
+    BACKGROUND = (25, 25, 35) # Dark Blue-ish Grey
+    TEXT = (240, 240, 240)
+    SUBTEXT = (180, 180, 180)
     ACCENT = (0, 191, 255)  # Deep Sky Blue
-    PLAYER_GLOW = (0, 255, 0)
-    COMP_GLOW = (255, 69, 0)
+    HIGHLIGHT = (255, 215, 0) # Gold
+    PLAYER_GLOW = (0, 255, 127) # Spring Green
+    COMP_GLOW = (255, 69, 0) # Red-Orange
     WIN = (50, 205, 50)
-    LOSE = (255, 69, 0)
+    LOSE = (220, 20, 60)
     DRAW = (255, 165, 0)
-    PANEL = (45, 45, 45)
+    PANEL = (45, 45, 55)
+    PANEL_BORDER = (70, 70, 80)
 
 # ---------------- MEDIA PIPE SETUP ----------------
 mp_hands = mp.solutions.hands
@@ -225,7 +228,7 @@ class RPSGame:
         self.player_score = 0
         self.comp_score = 0
         self.win_streak = 0
-        self.state = "SPLASH"  # SPLASH -> COUNTDOWN -> RESULT
+        self.state = "MENU"  # MENU, TUTORIAL, GAME, COUNTDOWN, RESULT, PAUSE
         self.comp_choice = None
         self.player_choice = None
         self.result_text = ""
@@ -234,6 +237,7 @@ class RPSGame:
         self.countdown_val = COUNTDOWN_SECONDS
         self.gesture_history = deque(maxlen=HISTORY_LEN)
         self.fps = 0.0
+        self.sound_on = True
 
     def start_round(self):
         self.comp_choice = random.choice(["Rock", "Paper", "Scissors"])
@@ -283,6 +287,70 @@ class RPSGame:
         self.state = "RESULT"
         self.last_state_time = time.time()
 
+# ---------------- NEW UI SCREENS ----------------
+def draw_menu(frame):
+    """Draws the main menu."""
+    cx, cy = WIDTH // 2, HEIGHT // 2
+    
+    # Title
+    draw_text(frame, "ROCK PAPER SCISSORS", (cx, cy - 150), 1.5, Color.ACCENT, 4, "center")
+    draw_text(frame, "VISION EDITION", (cx, cy - 100), 0.8, Color.HIGHLIGHT, 2, "center")
+    
+    # Options
+    draw_rounded_rect(frame, (cx - 200, cy - 20), (cx + 200, cy + 220), Color.PANEL, radius=0.1)
+    
+    draw_text(frame, "[S] START GAME", (cx, cy + 40), 1.0, Color.TEXT, 2, "center")
+    draw_text(frame, "[T] TUTORIAL", (cx, cy + 100), 1.0, Color.TEXT, 2, "center")
+    draw_text(frame, "[Q] QUIT", (cx, cy + 160), 1.0, Color.TEXT, 2, "center")
+    
+    # Footer
+    draw_text(frame, "v1.1", (WIDTH - 60, HEIGHT - 30), 0.6, Color.SUBTEXT, 1, "right")
+
+def draw_tutorial(frame):
+    """Draws the tutorial screen."""
+    cx, cy = WIDTH // 2, HEIGHT // 2
+    
+    draw_text(frame, "HOW TO PLAY", (cx, 80), 1.5, Color.ACCENT, 3, "center")
+    
+    # Grid for gestures
+    y_start = 180
+    
+    # Rock
+    draw_text(frame, "ROCK", (cx - 300, y_start), 1.2, Color.HIGHLIGHT, 2, "center")
+    draw_text(frame, "Closed Fist", (cx - 300, y_start + 40), 0.8, Color.TEXT, 1, "center")
+    draw_choice_icon(frame, "Rock", (cx - 300, y_start + 120), 100)
+    
+    # Paper
+    draw_text(frame, "PAPER", (cx, y_start), 1.2, Color.HIGHLIGHT, 2, "center")
+    draw_text(frame, "Open Hand", (cx, y_start + 40), 0.8, Color.TEXT, 1, "center")
+    draw_choice_icon(frame, "Paper", (cx, y_start + 120), 100)
+    
+    # Scissors
+    draw_text(frame, "SCISSORS", (cx + 300, y_start), 1.2, Color.HIGHLIGHT, 2, "center")
+    draw_text(frame, "Two Fingers", (cx + 300, y_start + 40), 0.8, Color.TEXT, 1, "center")
+    draw_choice_icon(frame, "Scissors", (cx + 300, y_start + 120), 100)
+    
+    # Instructions
+    draw_rounded_rect(frame, (cx - 400, HEIGHT - 250), (cx + 400, HEIGHT - 100), Color.PANEL, radius=0.1)
+    draw_text(frame, "1. Position your hand in the green box.", (cx, HEIGHT - 210), 0.8, Color.TEXT, 1, "center")
+    draw_text(frame, "2. Wait for the countdown.", (cx, HEIGHT - 180), 0.8, Color.TEXT, 1, "center")
+    draw_text(frame, "3. Show your move when the timer ends!", (cx, HEIGHT - 150), 0.8, Color.TEXT, 1, "center")
+    
+    draw_text(frame, "Press [B] to Back", (cx, HEIGHT - 50), 1.0, Color.ACCENT, 2, "center")
+
+def draw_pause(frame):
+    """Draws the pause overlay."""
+    # Semi-transparent overlay
+    overlay = frame.copy()
+    cv2.rectangle(overlay, (0, 0), (WIDTH, HEIGHT), (0, 0, 0), -1)
+    cv2.addWeighted(overlay, 0.7, frame, 0.3, 0, frame)
+    
+    cx, cy = WIDTH // 2, HEIGHT // 2
+    draw_text(frame, "PAUSED", (cx, cy - 50), 2.0, Color.ACCENT, 5, "center")
+    draw_text(frame, "Press [P] to Resume", (cx, cy + 50), 1.0, Color.TEXT, 2, "center")
+    draw_text(frame, "Press [M] to Toggle Sound", (cx, cy + 100), 0.8, Color.SUBTEXT, 1, "center")
+    draw_text(frame, "Press [Q] to Quit to Menu", (cx, cy + 150), 0.8, Color.SUBTEXT, 1, "center")
+
 # ---------------- MAIN APPLICATION ----------------
 def main():
     cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
@@ -318,94 +386,129 @@ def main():
             # --- Main Game Canvas ---
             out_frame = np.full((HEIGHT, WIDTH, 3), Color.BACKGROUND, dtype=np.uint8)
 
-            # --- Scoreboard & Info ---
-            draw_text(out_frame, "ROCK PAPER SCISSORS", (WIDTH // 2, 50), 1.2, Color.ACCENT, 3, "center")
-            draw_text(out_frame, f"PLAYER: {game.player_score}", (int(WIDTH*0.7), 120), 1.0, Color.PLAYER_GLOW, 2)
-            draw_text(out_frame, f"COMPUTER: {game.comp_score}", (int(WIDTH*0.3), 120), 1.0, Color.COMP_GLOW, 2, align="right")
-            draw_text(out_frame, f"STREAK: {game.win_streak}", (WIDTH // 2, 160), 0.8, Color.DRAW, 2, "center")
-            draw_text(out_frame, f"FPS: {int(game.fps)}", (WIDTH - 40, 40), 0.7, Color.TEXT, 1, "right")
-
-            # --- UI Panels for Player and Computer ---
-            draw_rounded_rect(out_frame, COMP_ROI_TL, COMP_ROI_BR, Color.PANEL)
-            draw_rounded_rect(out_frame, PLAYER_ROI_TL, PLAYER_ROI_BR, Color.PANEL)
-            draw_text(out_frame, "COMPUTER", (COMP_ROI_TL[0] + ROI_SIZE // 2, COMP_ROI_TL[1] - 20), 0.8, Color.TEXT, 2, "center")
-            draw_text(out_frame, "PLAYER", (PLAYER_ROI_TL[0] + ROI_SIZE // 2, PLAYER_ROI_TL[1] - 20), 0.8, Color.TEXT, 2, "center")
-
-            # --- Player Camera Feed Processing ---
-            x1, y1 = PLAYER_ROI_TL
-            x2, y2 = PLAYER_ROI_BR
-            
-            # Fix: Resize the raw camera frame to match the ROI dimensions exactly.
-            # This prevents shape mismatch errors if the camera resolution is unexpected.
-            roi = cv2.resize(frame, (ROI_SIZE, ROI_SIZE))
-
-            roi_rgb = cv2.cvtColor(roi, cv2.COLOR_BGR2RGB)
-            results = hands.process(roi_rgb)
-
-            current_gesture = "Invalid"
-            if results.multi_hand_landmarks:
-                hand_landmarks = results.multi_hand_landmarks[0]
-                mp_drawing.draw_landmarks(
-                    roi, hand_landmarks, mp_hands.HAND_CONNECTIONS,
-                    mp_drawing_styles.get_default_hand_landmarks_style(),
-                    mp_drawing_styles.get_default_hand_connections_style()
-                )
-                finger_status = get_finger_status(hand_landmarks)
-                current_gesture = get_gesture_from_fingers(finger_status)
-            
-            # Place processed ROI back into the main frame
-            out_frame[y1:y2, x1:x2] = roi
-            
             # --- Game State Logic & Rendering ---
-            if game.state == "SPLASH":
-                draw_text(out_frame, "Show your hand in the box", (WIDTH // 2, HEIGHT // 2 - 50), 1.2, Color.TEXT, 3, "center")
-                draw_text(out_frame, "Press 'S' to Start", (WIDTH // 2, HEIGHT // 2 + 20), 1.0, Color.ACCENT, 2, "center")
-                draw_text(out_frame, "Press 'Q' to Quit", (WIDTH // 2, HEIGHT - 50), 0.8, Color.TEXT, 2, "center")
+            if game.state == "MENU":
+                draw_menu(out_frame)
+            
+            elif game.state == "TUTORIAL":
+                draw_tutorial(out_frame)
 
-            elif game.state == "COUNTDOWN":
-                elapsed = time.time() - game.last_state_time
-                countdown_left = COUNTDOWN_SECONDS - int(elapsed)
+            elif game.state == "PAUSE":
+                # Draw game background first (static)
+                # In a real app we might cache the last frame, but here we just draw the UI
+                draw_text(out_frame, "ROCK PAPER SCISSORS", (WIDTH // 2, 50), 1.2, Color.ACCENT, 3, "center")
+                draw_pause(out_frame)
+
+            elif game.state == "SPLASH": # Kept for backward compatibility or transition
+                game.state = "MENU"
+
+            elif game.state in ["GAME", "COUNTDOWN", "RESULT"]:
+                # --- Scoreboard & Info ---
+                draw_text(out_frame, "ROCK PAPER SCISSORS", (WIDTH // 2, 50), 1.2, Color.ACCENT, 3, "center")
+                draw_text(out_frame, f"PLAYER: {game.player_score}", (int(WIDTH*0.7), 120), 1.0, Color.PLAYER_GLOW, 2)
+                draw_text(out_frame, f"COMPUTER: {game.comp_score}", (int(WIDTH*0.3), 120), 1.0, Color.COMP_GLOW, 2, align="right")
+                draw_text(out_frame, f"STREAK: {game.win_streak}", (WIDTH // 2, 160), 0.8, Color.DRAW, 2, "center")
+                draw_text(out_frame, f"FPS: {int(game.fps)}", (WIDTH - 40, 40), 0.7, Color.TEXT, 1, "right")
                 
-                if countdown_left != game.countdown_val:
-                    game.countdown_val = countdown_left
-                    if countdown_left > 0:
-                        SOUNDS["COUNTDOWN"].play()
+                # Sound Status
+                sound_icon = "Sound: ON" if game.sound_on else "Sound: OFF"
+                draw_text(out_frame, sound_icon, (40, 40), 0.6, Color.SUBTEXT, 1, "left")
+
+                # --- UI Panels for Player and Computer ---
+                draw_rounded_rect(out_frame, COMP_ROI_TL, COMP_ROI_BR, Color.PANEL)
+                draw_rounded_rect(out_frame, PLAYER_ROI_TL, PLAYER_ROI_BR, Color.PANEL)
+                draw_text(out_frame, "COMPUTER", (COMP_ROI_TL[0] + ROI_SIZE // 2, COMP_ROI_TL[1] - 20), 0.8, Color.TEXT, 2, "center")
+                draw_text(out_frame, "PLAYER", (PLAYER_ROI_TL[0] + ROI_SIZE // 2, PLAYER_ROI_TL[1] - 20), 0.8, Color.TEXT, 2, "center")
+
+                # --- Player Camera Feed Processing ---
+                x1, y1 = PLAYER_ROI_TL
+                x2, y2 = PLAYER_ROI_BR
+                
+                # Fix: Resize the raw camera frame to match the ROI dimensions exactly.
+                roi = cv2.resize(frame, (ROI_SIZE, ROI_SIZE))
+                roi_rgb = cv2.cvtColor(roi, cv2.COLOR_BGR2RGB)
+                results = hands.process(roi_rgb)
+
+                current_gesture = "Invalid"
+                if results.multi_hand_landmarks:
+                    hand_landmarks = results.multi_hand_landmarks[0]
+                    mp_drawing.draw_landmarks(
+                        roi, hand_landmarks, mp_hands.HAND_CONNECTIONS,
+                        mp_drawing_styles.get_default_hand_landmarks_style(),
+                        mp_drawing_styles.get_default_hand_connections_style()
+                    )
+                    finger_status = get_finger_status(hand_landmarks)
+                    current_gesture = get_gesture_from_fingers(finger_status)
+                
+                # Place processed ROI back into the main frame
+                out_frame[y1:y2, x1:x2] = roi
+
+                if game.state == "COUNTDOWN":
+                    elapsed = time.time() - game.last_state_time
+                    countdown_left = COUNTDOWN_SECONDS - int(elapsed)
+                    
+                    if countdown_left != game.countdown_val:
+                        game.countdown_val = countdown_left
+                        if countdown_left > 0:
+                            if game.sound_on: SOUNDS["COUNTDOWN"].play()
+                        else:
+                            if game.sound_on: SOUNDS["GO"].play()
+
+                    if elapsed >= COUNTDOWN_SECONDS:
+                        game.finish_round()
                     else:
-                        SOUNDS["GO"].play()
+                        draw_text(out_frame, str(countdown_left), (WIDTH//2, HEIGHT//2), 6.0, Color.ACCENT, 15, "center")
+                        game.gesture_history.append(current_gesture)
+                    
+                    # Show computer's "thinking" animation
+                    if int(time.time() * 2) % 2 == 0:
+                        draw_choice_icon(out_frame, random.choice(["Rock", "Paper", "Scissors"]), 
+                                         (COMP_ROI_TL[0] + ROI_SIZE // 2, COMP_ROI_TL[1] + ROI_SIZE // 2), 
+                                         int(ROI_SIZE * 0.7))
 
-                if elapsed >= COUNTDOWN_SECONDS:
-                    game.finish_round()
-                else:
-                    draw_text(out_frame, str(countdown_left), (WIDTH//2, HEIGHT//2), 6.0, Color.ACCENT, 15, "center")
-                    game.gesture_history.append(current_gesture)
-                
-                # Show computer's "thinking" animation
-                if int(time.time() * 2) % 2 == 0:
-                    draw_choice_icon(out_frame, random.choice(["Rock", "Paper", "Scissors"]), 
-                                     (COMP_ROI_TL[0] + ROI_SIZE // 2, COMP_ROI_TL[1] + ROI_SIZE // 2), 
-                                     int(ROI_SIZE * 0.7))
-
-            elif game.state == "RESULT":
-                draw_text(out_frame, game.result_text, (WIDTH//2, HEIGHT//2 - 50), 2.0, game.result_color, 5, "center")
-                draw_choice_icon(out_frame, game.player_choice, 
-                                 (int(WIDTH/2) + 150, HEIGHT//2 + 80), 
-                                 int(ROI_SIZE * 0.5))
-                draw_choice_icon(out_frame, game.comp_choice, 
-                                 (int(WIDTH/2) - 150, HEIGHT//2 + 80), 
-                                 int(ROI_SIZE * 0.5))
-                
-                if time.time() - game.last_state_time >= RESULT_DISPLAY_SECONDS:
-                    game.start_round()
-
+                elif game.state == "RESULT":
+                    draw_text(out_frame, game.result_text, (WIDTH//2, HEIGHT//2 - 50), 2.0, game.result_color, 5, "center")
+                    draw_choice_icon(out_frame, game.player_choice, 
+                                     (int(WIDTH/2) + 150, HEIGHT//2 + 80), 
+                                     int(ROI_SIZE * 0.5))
+                    draw_choice_icon(out_frame, game.comp_choice, 
+                                     (int(WIDTH/2) - 150, HEIGHT//2 + 80), 
+                                     int(ROI_SIZE * 0.5))
+                    
+                    if time.time() - game.last_state_time >= RESULT_DISPLAY_SECONDS:
+                        game.start_round()
+            
             # --- Key Handling ---
             key = cv2.waitKey(1) & 0xFF
             if key == ord('q') or key == 27: # q or ESC
-                break
-            if game.state == "SPLASH" and key == ord('s'):
-                SOUNDS["START"].play()
-                game.start_round()
-            if key == ord('r'):
-                game.__init__() # Reset game
+                if game.state == "MENU":
+                    break
+                elif game.state == "PAUSE":
+                    game.state = "MENU"
+                else:
+                    game.state = "MENU" # Go back to menu instead of quitting immediately
+            
+            if game.state == "MENU":
+                if key == ord('s'):
+                    if game.sound_on: SOUNDS["START"].play()
+                    game.start_round()
+                elif key == ord('t'):
+                    game.state = "TUTORIAL"
+            
+            elif game.state == "TUTORIAL":
+                if key == ord('b') or key == 27:
+                    game.state = "MENU"
+            
+            elif game.state in ["COUNTDOWN", "RESULT"]:
+                if key == ord('p'):
+                    game.state = "PAUSE"
+            
+            elif game.state == "PAUSE":
+                if key == ord('p'):
+                    game.state = "COUNTDOWN" # Resume (simplified, might reset round but safer)
+                    game.last_state_time = time.time() - (COUNTDOWN_SECONDS - game.countdown_val) # Try to restore time
+                elif key == ord('m'):
+                    game.sound_on = not game.sound_on
 
             # --- FPS Calculation ---
             frame_count += 1
