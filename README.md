@@ -55,7 +55,7 @@ An advanced, computer vision-based Rock Paper Scissors game that uses your webca
 
 ```bash
 # Clone repository
-git clone https://github.com/your-username/RPS-Vision.git
+git clone https://github.com/Rakshak-D/RPS-Vision.git
 cd RPS-Vision
 
 # Create virtual environment (recommended)
@@ -184,7 +184,7 @@ cap = cv2.VideoCapture(0, cv2.CAP_V4L2)   # Linux V4L2
 
 ### Issue Reporting
 
-[![GitHub Issues](https://img.shields.io/badge/Report_Issues-Here-red)](https://github.com/your-username/RPS-Vision/issues)
+[![GitHub Issues](https://img.shields.io/badge/Report_Issues-Here-red)](https://github.com/Rakshak-D/RPS-Vision/issues)
 
 **Bug Report Template:**
 ```markdown
